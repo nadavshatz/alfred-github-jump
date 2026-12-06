@@ -2,6 +2,7 @@
 # search.sh — GitHub Jump Script Filter.
 #
 #   gh <text>               fuzzy-match cached repos
+#   gh owner/repo ␠[filter]  action menu (⇥ on a repo row; see actions_menu)
 #   gh owner/repo /path     file mode (see files_mode)
 #   gh > refresh            rebuild the cache now
 #
@@ -26,9 +27,40 @@ spawn_refresh() {
 
 repo_item() {  # slug description
   local slug=$1 desc=$2 url="https://github.com/$1"
-  local sub="↩ open · ⌘ Actions · ⌥ pull requests · ⌃ copy URL"
+  local sub="↩ open · ⌘ Actions · ⌥ pull requests · ⌃ copy URL · ⇥ all actions"
   [[ -n $desc ]] && sub="$desc · $sub"
   item "$slug" "$sub" "$url" true repo cmd="$url/actions" alt="$url/pulls" ctrl="$url" ac="$slug " uid="$slug"
+}
+
+# actions_menu SLUG FILTER — every action for one repo, as rows to pick from
+# with ↩ (reached by ⇥ on a repo row, which autocompletes "owner/repo ").
+# FILTER narrows the rows by name; returns 1, adding nothing, if none match.
+actions_menu() {
+  local slug=$1 f=${(L)${2//[[:space:]]/}} url="https://github.com/$1"
+  # title | subtitle | arg (empty = not actionable) | extra match words
+  local -a rows=(
+    "Open repository|$url|$url|home homepage code"
+    "Open Actions|$url/actions|$url/actions|ci workflows runs"
+    "Open pull requests|$url/pulls|$url/pulls|pr prs"
+    "Copy URL|$url|copy $url|clipboard link"
+    "Find a file…|Type a path after “$slug /”||path search"
+  )
+  local -a hits=()
+  local r t sub arg words
+  for r in $rows; do
+    IFS='|' read -r t sub arg words <<< "$r"
+    [[ -z $f || ${(L)${t//[[:space:]]/}} == *${f}* || " ${words} " == *" ${f}"* ]] || continue
+    hits+=("$r")
+  done
+  (( $#hits )) || return 1
+  for r in $hits; do
+    IFS='|' read -r t sub arg words <<< "$r"
+    if [[ -n $arg ]]; then
+      item "$t" "$slug · $sub" "$arg" true repo ctrl="$url" ac="$slug ${(L)t%…}"
+    else
+      item "$t" "$sub" "" false file ac="$slug /"
+    fi
+  done
 }
 
 # score SLUG QUERY → REPLY (lower is better); returns 1 if no match.
@@ -92,6 +124,12 @@ fi
 
 if [[ $Q == (#b)([^[:space:]]##)[[:space:]]##/(*) ]]; then
   files_mode "$match[1]" "$match[2]"
+  emit; exit 0
+fi
+
+# "owner/repo " (⇥ on a repo row) or "owner/repo <action filter>" → action menu.
+if [[ $Q == (#b)([^[:space:]]##)[[:space:]]##([^/]#) ]] && valid_slug "$match[1]" \
+   && actions_menu "$match[1]" "$match[2]"; then
   emit; exit 0
 fi
 
