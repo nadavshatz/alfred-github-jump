@@ -193,6 +193,7 @@
 
   gh &lt;name&gt;                 fuzzy-match your repos and your orgs' repos
       ↩ homepage · ⌘↩ Actions · ⌥↩ pull requests · ⌃↩ copy URL
+      ⇥ list all of a repo's actions and pick one with ↩
   gh owner/repo /path       find a file (local clone if you have one, else GitHub)
   gh &gt; refresh              rebuild the repo list now
 

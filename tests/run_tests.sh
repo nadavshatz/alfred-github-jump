@@ -11,7 +11,7 @@ SANDBOX=$(mktemp -d)
 trap 'rm -rf $SANDBOX' EXIT
 
 export MOCK_DIR=$SANDBOX/mock
-export gh_path=$ROOT/tests/mocks/gh GJ_CURL=$ROOT/tests/mocks/curl GJ_OPEN=$ROOT/tests/mocks/open
+export gh_path=$ROOT/tests/mocks/gh GJ_CURL=$ROOT/tests/mocks/curl GJ_OPEN=$ROOT/tests/mocks/open GJ_PBCOPY=$ROOT/tests/mocks/pbcopy
 export alfred_workflow_cache=$SANDBOX/cache alfred_workflow_data=$SANDBOX/data
 export alfred_workflow_version=1.0.0 update_mode=off orgs=TailorBrands code_dir=$SANDBOX/code
 mkdir -p $MOCK_DIR $code_dir
@@ -109,7 +109,7 @@ check "exact repo name ranks first, prefix next" \
 check "repo item: ↩ homepage, ⌘ actions, ⌥ pulls, ⌃ copy" \
   eval '[[ $(print -r -- $out | jq -r ".items[0] | [.arg,.mods.cmd.arg,.mods.alt.arg,.mods.ctrl.arg] | @tsv") == "https://github.com/TailorBrands/canon	https://github.com/TailorBrands/canon/actions	https://github.com/TailorBrands/canon/pulls	https://github.com/TailorBrands/canon" ]]'
 check "repo item shows description" eval '[[ $(print -r -- $out | jq -r ".items[0].subtitle") == "GitOps repo"* ]]'
-check "repo item autocompletes to 'slug '" eval '[[ $(print -r -- $out | jq -r ".items[0].autocomplete") == "TailorBrands/canon " ]]'
+check "repo item autocompletes to “slug ” (opens the action menu)" eval '[[ $(print -r -- $out | jq -r ".items[0].autocomplete") == "TailorBrands/canon " ]]'
 check "subsequence match: 'ins' → insomniac" eval '[[ $(stitles ins | head -1) == "nadavshatz/insomniac" ]]'
 check "case-insensitive: 'PAPEL'" eval '[[ $(stitles PAPEL | head -1) == "TailorBrands/papel" ]]'
 check "owner match: 'nadav' → insomniac" eval '[[ $(stitles nadav | head -1) == "nadavshatz/insomniac" ]]'
@@ -197,6 +197,41 @@ rm -f $MOCK_DIR/gh.log
 check "invalid slug in file mode → no gh call" \
   eval '[[ $(stitles "a/../b /x") == "Not a valid owner/repo: a/../b" && -z $(ghlog) ]]'
 check "no matching file → info item" eval '[[ $(stitles "TailorBrands/canon /zzzz") == "No file matches “zzzz”"* ]]'
+
+# --- action menu (⇥ on a repo row) -----------------------------------------------
+seed; rm -f $MOCK_DIR/gh.log
+out=$(search 'TailorBrands/canon ')
+check "action menu emits valid JSON" eval 'print -r -- $out | jq -e . >/dev/null'
+check "'slug ' lists every action" \
+  eval '[[ $(print -r -- $out | jq -r "[.items[].title] | join(\"|\")") == "Open repository|Open Actions|Open pull requests|Copy URL|Find a file…" ]]'
+check "action args: home, actions, pulls, copy" \
+  eval '[[ $(print -r -- $out | jq -r "[.items[0:4][].arg] | @tsv") == "https://github.com/TailorBrands/canon	https://github.com/TailorBrands/canon/actions	https://github.com/TailorBrands/canon/pulls	copy https://github.com/TailorBrands/canon" ]]'
+check "⌃ on every action row copies the bare URL" \
+  eval '[[ $(print -r -- $out | jq -r "[.items[0:4][].mods.ctrl.arg] | unique | join(\" \")") == "https://github.com/TailorBrands/canon" ]]'
+check "'Find a file…' is not actionable and autocompletes 'slug /'" \
+  eval '[[ $(print -r -- $out | jq -r ".items[4] | [.valid,.autocomplete] | @tsv") == "false	TailorBrands/canon /" ]]'
+check "action menu needs no gh call" eval '[[ -z $(ghlog) ]]'
+check "filter 'pr' → pull requests only" \
+  eval '[[ $(stitles "TailorBrands/canon pr") == "Open pull requests" ]]'
+check "filter 'act' → Actions only" eval '[[ $(stitles "TailorBrands/canon act") == "Open Actions" ]]'
+check "filter 'copy' → Copy URL" eval '[[ $(stitles "TailorBrands/canon copy") == "Copy URL" ]]'
+check "filter 'file' → Find a file…" eval '[[ $(stitles "TailorBrands/canon file") == "Find a file…" ]]'
+check "uncached slug gets the menu too" \
+  eval '[[ $(search "other/thing " | jq -r ".items[1].arg") == "https://github.com/other/thing/actions" ]]'
+check "no matching action → normal repo search" eval '[[ $(stitles "TailorBrands/canon zzz") == "No repo matches"* ]]'
+check "non-slug words still search repos" eval '[[ $(stitles "canon tools" | head -1) == TailorBrands/canon-tools ]]'
+check "'slug /' is still file mode" eval '[[ $(stitles "TailorBrands/canon /") != *"Open Actions"* ]]'
+check "invalid slug never gets a menu" eval '[[ $(stitles "a/../b ") != *"Open Actions"* ]]'
+check "action menu rows filter for hostile text" eval 'search "TailorBrands/canon \$(id)" | jq -e . >/dev/null'
+
+rm -f $MOCK_DIR/pbcopy.log $MOCK_DIR/open.log
+check "open.sh copy puts the URL on the clipboard" \
+  eval '[[ $(act "copy https://github.com/TailorBrands/canon") == "Copied https://github.com/TailorBrands/canon" && $(<$MOCK_DIR/pbcopy.log) == "https://github.com/TailorBrands/canon" && ! -e $MOCK_DIR/open.log ]]'
+rm -f $MOCK_DIR/pbcopy.log
+for u in 'copy file:///etc/passwd' 'copy https://github.com.evil.com/x' 'copy https://github.com/a b' 'copy '; do
+  act "$u" >/dev/null 2>&1 && bad "open.sh copied '$u'"
+done
+check "open.sh refuses to copy non-github URLs" eval '[[ ! -e $MOCK_DIR/pbcopy.log ]]'
 
 # --- updates -------------------------------------------------------------------
 seed

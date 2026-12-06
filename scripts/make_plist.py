@@ -3,6 +3,7 @@
 
 Object graph:
   Script Filter search.sh ──↩ / ⌘↩ / ⌥↩──▶ Run Script open.sh ──▶ Notification
+                                           (action menu rows: open or "copy <url>")
                           ──⌃↩──────────▶ Copy to Clipboard
 """
 import plistlib
@@ -17,6 +18,7 @@ README = """GitHub Jump — open any of your GitHub repos, their Actions, pull r
 
   gh <name>                 fuzzy-match your repos and your orgs' repos
       ↩ homepage · ⌘↩ Actions · ⌥↩ pull requests · ⌃↩ copy URL
+      ⇥ list all of a repo's actions and pick one with ↩
   gh owner/repo /path       find a file (local clone if you have one, else GitHub)
   gh > refresh              rebuild the repo list now
 

@@ -1,0 +1,2 @@
+#!/bin/sh
+cat >> "$MOCK_DIR/pbcopy.log"
